@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>渡河大挑战 / River Crossing Challenge</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: #07131a; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+  canvas { display: block; }
+  #lightning-flash {
+    position: fixed; inset: 0; background: #dceeff; opacity: 0; pointer-events: none; z-index: 4; transition: opacity .08s;
+  }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none; color: white;
+    text-shadow: 0 2px 5px #030b10; padding: 18px; z-index: 3;
+  }
+  #topbar { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .panel {
+    background: rgba(6, 20, 29, .78); border: 1px solid rgba(165, 220, 255, .24);
+    border-radius: 14px; padding: 10px 14px; backdrop-filter: blur(6px);
+  }
+  #title { font-weight: 900; letter-spacing: .04em; font-size: clamp(17px, 3vw, 24px); }
+  #subtitle { opacity:.88; font-size:12px; margin-top:2px; color:#9cd8f5; }
+  #stats { display:flex; gap:8px; text-align:center; flex-wrap:wrap; justify-content:flex-end; }
+  .stat { min-width:68px; }
+  .stat b { display:block; font-size:19px; }
+  .stat small { opacity:.8; font-size:10px; text-transform:uppercase; letter-spacing:.06em; }
+  #survival-bars {
+    position:absolute; top:96px; left:18px; display:flex; flex-direction:column; gap:6px; width:min(210px, 44vw);
+  }
+  .mini-bar-wrap { font-size:11px; font-weight:700; }
+  .mini-bar-bg { height:7px; background:rgba(255,255,255,.18); border-radius:10px; overflow:hidden; margin-top:3px; }
+  .mini-bar-fill { height:100%; width:100%; border-radius:10px; transition:width .1s, background-color .2s; }
+  #food-bar { background:#ff9f43; }
+  #water-bar { background:#48dbfb; }
+  #progress-wrap { position:absolute; top:96px; left:50%; transform:translateX(-50%); width:min(310px, 50vw); }
+  #progress { height:9px; background:rgba(255,255,255,.2); border-radius:20px; overflow:hidden; margin-top:6px; }
+  #bar { height:100%; width:0%; background:#ffd166; border-radius:20px; transition:width .15s; box-shadow: 0 0 10px #ffd16688; }
+  #hint { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); text-align:center; width:max-content; max-width:calc(100vw - 30px); font-size:13px; }
+  #message {
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index: 10;
+    background:rgba(3,11,17,.74); padding:16px; color:white; backdrop-filter: blur(5px); overflow-y:auto;
+  }
+  #card {
+    width:min(640px, 96vw); text-align:center; padding:24px 22px;
+    border-radius:22px; background:linear-gradient(145deg, rgba(11,34,46,.97), rgba(6,20,30,.98));
+    border:1px solid rgba(165,220,255,.25); box-shadow:0 20px 70px #020a10cc;
+  }
+  #card h1 { margin:0 0 5px; font-size:clamp(24px,5vw,36px); }
+  #card .chinese { color:#ffd166; font-size:17px; margin-bottom:10px; }
+  #card p { line-height:1.5; color:#d2e6ee; margin:8px 0; }
+  .shop-grid {
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px; margin:14px 0 18px; text-align:left;
+  }
+  .shop-item {
+    background:rgba(20, 50, 66, .85); border:1px solid rgba(165, 220, 255, .25);
+    border-radius:14px; padding:12px; display:flex; flex-direction:column; justify-content:space-between; gap:8px;
+  }
+  .shop-item h3 { margin:0; font-size:15px; color:#ffd166; display:flex; justify-content:space-between; align-items:center; }
+  .shop-item p { margin:0; font-size:12px; color:#cfe5ee; line-height:1.4; }
+  .shop-btn {
+    padding:8px 12px; font-size:13px; border-radius:9px; width:100%; margin-top:4px;
+  }
+  .shop-btn:disabled {
+    background:#3d535e; color:#8fa4ad; box-shadow:none; cursor:not-allowed; transform:none;
+  }
+  button {
+    pointer-events:auto; border:0; border-radius:12px; padding:12px 22px;
+    background:#ffd166; color:#263238; font-size:15px; font-weight:800; cursor:pointer;
+    box-shadow:0 4px 0 #bd8d2c;
+  }
+  button:active:not(:disabled) { transform:translateY(2px); box-shadow:0 2px 0 #bd8d2c; }
+  .keys { display:flex; justify-content:center; flex-wrap:wrap; gap:7px; margin:12px 0 16px; }
+  kbd { padding:5px 9px; background:#122c38; border:1px solid #446673; border-radius:7px; font-weight:700; font-size:12px; }
+  #toast { position:fixed; top:22%; left:50%; transform:translateX(-50%); color:white; font-weight:800; font-size:19px; opacity:0; transition:opacity .2s; pointer-events:none; text-shadow:0 2px 8px #000; z-index: 6; text-align:center; }
+  #fish-warning {
+    position:fixed; left:50%; top:38%; transform:translate(-50%,-50%);
+    padding:13px 22px; border:2px solid #fff1a8; border-radius:14px;
+    background:rgba(170,35,25,.92); color:white; text-align:center;
+    font-size:clamp(18px,3vw,28px); font-weight:900; letter-spacing:.02em;
+    text-shadow:0 2px 5px #4a0905; box-shadow:0 8px 28px #0008;
+    opacity:0; pointer-events:none; z-index:5; transition:opacity .12s;
+  }
+  #fish-warning.show { opacity:1; animation:fishPulse .38s infinite alternate; }
+  @keyframes fishPulse { from { transform:translate(-50%,-50%) scale(1); } to { transform:translate(-50%,-50%) scale(1.045); } }
+  #touch-controls {
+    display:none; position:fixed; z-index:20; left:50%; bottom:max(16px, env(safe-area-inset-bottom));
+    transform:translateX(-50%); grid-template-columns:repeat(3, minmax(58px, 68px));
+    grid-template-rows:repeat(2, 58px); gap:8px; pointer-events:none;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  #touch-controls button {
+    pointer-events:auto; padding:0; border-radius:16px; font-size:23px;
+    background:rgba(255,209,102,.88); border:1px solid rgba(255,255,255,.5);
+    box-shadow:0 4px 0 #9b7023; color:#263238; touch-action:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #touch-controls button.pressed { transform:translateY(3px); box-shadow:0 1px 0 #9b7023; background:#fff0b8; }
+  #touch-up { grid-column:2; grid-row:1; }
+  #touch-left { grid-column:1; grid-row:2; }
+  #touch-down { grid-column:2; grid-row:2; }
+  #touch-right { grid-column:3; grid-row:2; }
+  @media(max-width:650px), (pointer:coarse), (hover:none) and (any-pointer:coarse) {
+    body { overscroll-behavior:none; }
+    canvas { touch-action:none; }
+    #touch-controls { display:grid; }
+    #hint { bottom:150px; width:auto; max-width:calc(100vw - 20px); }
+    #card { padding:20px 14px 150px; max-height:90dvh; overflow-y:auto; }
+    .shop-grid { grid-template-columns:1fr; }
+    #topbar { align-items:flex-start; }
+    #title { font-size:15px; }
+    #subtitle { font-size:10px; }
+    #stats { max-width:58vw; }
+    .stat { min-width:46px; padding:6px 5px; }
+    .stat b { font-size:14px; }
+    .stat small { font-size:8px; }
+    #progress-wrap { top:112px; width:43vw; right:10px; }
+    #survival-bars { top:112px; width:43vw; }
+  }
+  @media(max-width:380px) {
+    #title { max-width:130px; }
+    #stats { gap:3px; }
+    .stat { min-width:42px; }
+    #touch-controls { grid-template-columns:repeat(3, 58px); grid-template-rows:repeat(2, 54px); gap:7px; }
+  }
+</style>
+</head>
+<body>
+<div id="lightning-flash"></div>
+<div id="hud">
+  <div id="topbar">
+    <div class="panel">
+      <div id="title">渡河大挑战 / River Crossing</div>
+      <div id="subtitle">⛈️ 第 <span id="level-num">1</span>/10 关 · LEVEL <span id="level-num-en">1</span>/10</div>
+    </div>
+    <div id="stats">
+      <div class="panel stat"><b id="coins">0</b><small>🪙 金币 Coins</small></div>
+      <div class="panel stat"><b id="time">0.0</b><small>⏱️ 时间 Time</small></div>
+      <div class="panel stat"><b id="lives">3</b><small>❤️ 生命 Lives</small></div>
+      <div class="panel stat"><b id="distance">0%</b><small>🚩 进度 Crossed</small></div>
+    </div>
+  </div>
+  <div id="survival-bars" class="panel">
+    <div class="mini-bar-wrap">🍖 饱食度 Food: <span id="food-sec">25</span>s<div class="mini-bar-bg"><div id="food-bar" class="mini-bar-fill"></div></div></div>
+    <div class="mini-bar-wrap">💧 水分 Water: <span id="water-sec">25</span>s<div class="mini-bar-bg"><div id="water-bar" class="mini-bar-fill"></div></div></div>
+  </div>
+  <div id="progress-wrap" class="panel">
+    <div style="display:flex;justify-content:space-between;font-size:11px"><span>起点 START</span><span>终点 FINISH</span></div>
+    <div id="progress"><div id="bar"></div></div>
+  </div>
+  <div id="hint" class="panel">WASD / 方向键 Move &nbsp;•&nbsp; 🪙 收集金币 Coins &nbsp;•&nbsp; 🍖💧 注意补给 Survival</div>
+</div>
+<div id="touch-controls" aria-label="Touch controls">
+  <button id="touch-up" type="button" aria-label="Accelerate">▲</button>
+  <button id="touch-left" type="button" aria-label="Steer left">◀</button>
+  <button id="touch-down" type="button" aria-label="Brake">▼</button>
+  <button id="touch-right" type="button" aria-label="Steer right">▶</button>
+</div>
+<div id="toast"></div>
+<div id="fish-warning">鱼来了！躲开！ / FISH INCOMING! DODGE!</div>
+<div id="message">
+  <div id="card">
+    <h1>⛈️ 渡河大挑战</h1>
+    <div class="chinese">River Crossing Challenge (10 Levels)</div>
+    <div class="keys"><kbd>W / ↑ 前进</kbd><kbd>A / ← 左转</kbd><kbd>D / → 右转</kbd><kbd>S / ↓ 减速</kbd></div>
+    <p style="font-size:13px;color:#ffd166">🪙 收集金币 &nbsp;•&nbsp; 🍖💧 25秒饥渴倒计时<br>Collect Coins &nbsp;•&nbsp; 25s Food & Water Timers</p>
+    <button id="start">开始 / START</button>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1a24);
+scene.fog = new THREE.FogExp2(0x0c1d28, 0.017);
+
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 220);
+camera.position.set(0, 8.5, 14);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+document.body.appendChild(renderer.domElement);
+
+// Dark storm lighting
+scene.add(new THREE.HemisphereLight(0x52768f, 0x16241b, 0.95));
+const moonLight = new THREE.DirectionalLight(0x8bb8de, 1.15);
+moonLight.position.set(-14, 26, 12);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.camera.left = -35;
+moonLight.shadow.camera.right = 35;
+moonLight.shadow.camera.top = 35;
+moonLight.shadow.camera.bottom = -110;
+scene.add(moonLight);
+
+const lightningLight = new THREE.PointLight(0xd8ecff, 0, 140, 1.5);
+lightningLight.position.set(0, 32, -30);
+scene.add(lightningLight);
+
+// Procedural Web Audio SFX & continuous storm rain
+let audioCtx = null;
+let rainStarted = false;
+function initAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!rainStarted) {
+      rainStarted = true;
+      const sr = audioCtx.sampleRate;
+      const buf = audioCtx.createBuffer(1, sr * 2, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1100;
+      filter.Q.value = 0.6;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.045;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+    }
+  } catch (e) {}
+}
+
+function playSFX(type) {
+  try {
+    initAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    if (type === 'thunder') {
+      const dur = 1.9, sr = audioCtx.sampleRate, n = Math.floor(sr * dur);
+      const buf = audioCtx.createBuffer(1, n, sr), data = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 1.9) * (0.7 + 0.3 * Math.sin(t * 14));
+      }
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 165;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.exponentialRampToValueAtTime(0.45, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(lp); lp.connect(g); g.connect(audioCtx.destination); src.start();
+    } else if (type === 'coin') {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(1320, now + 0.12);
+      g.gain.setValueAtTime(0.16, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.17);
+    } else if (type === 'hit') {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.25);
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.28);
+    } else if (type === 'paddle') {
+      const dur = 0.14, sr = audioCtx.sampleRate, n = Math.floor(sr * dur);
+      const buf = audioCtx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-(i / sr) * 18);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520;
+      const g = audioCtx.createGain(); g.gain.value = 0.08;
+      src.connect(bp); bp.connect(g); g.connect(audioCtx.destination); src.start();
+    } else if (type === 'warn') {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.setValueAtTime(780, now + 0.08);
+      g.gain.setValueAtTime(0.12, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.21);
+    } else if (type === 'win') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+        g.gain.setValueAtTime(0.14, now + idx * 0.09);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.25);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(now + idx * 0.09); osc.stop(now + idx * 0.09 + 0.26);
+      });
+    }
+  } catch (e) {}
+}
+
+const mat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x0f3b4c, roughness: 0.22, metalness: 0.25 });
+const river = new THREE.Mesh(new THREE.PlaneGeometry(25, 190, 35, 100), waterMat);
+river.rotation.x = -Math.PI / 2;
+river.position.set(0, -0.18, -45);
+river.receiveShadow = true;
+scene.add(river);
+
+// Dark storm riverbanks & glowing bank lanterns
+const bankMat = mat(0x283d25), sandMat = mat(0x524c38);
+const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc864 });
+for (const side of [-1, 1]) {
+  const bank = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 200), bankMat);
+  bank.position.set(side * 18, -0.35, -45);
+  bank.receiveShadow = true;
+  scene.add(bank);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 200), sandMat);
+  edge.position.set(side * 12.7, -0.05, -45);
+  scene.add(edge);
+  for (let i = 0; i < 36; i++) {
+    const z = 45 - i * 5.4 + (Math.random() - 0.5) * 2;
+    const x = side * (14.8 + Math.random() * 5.5);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 1.7, 6), mat(0x3a281c));
+    trunk.position.set(x, 0.65, z);
+    trunk.castShadow = true;
+    scene.add(trunk);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.95 + Math.random() * 0.45, 2.6, 7), mat([0x1b3b26, 0x22462d, 0x2a5233][i % 3]));
+    crown.position.set(x, 2.55, z);
+    crown.castShadow = true;
+    scene.add(crown);
+    if (i % 4 === 0) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 6), mat(0x2b221b));
+      post.position.set(side * 12.6, 0.7, z);
+      scene.add(post);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), lanternGlowMat);
+      lamp.position.set(side * 12.6, 1.5, z);
+      scene.add(lamp);
+    }
+  }
+}
+
+// Dark storm clouds overhead
+const cloudMat = new THREE.MeshStandardMaterial({ color: 0x16222c, roughness: 1, transparent: true, opacity: 0.92 });
+for (let i = 0; i < 24; i++) {
+  const cloud = new THREE.Group();
+  for (let j = 0; j < 4; j++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(5 + Math.random() * 5, 8, 6), cloudMat);
+    puff.position.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 10);
+    puff.scale.y = 0.45;
+    cloud.add(puff);
+  }
+  cloud.position.set((Math.random() - 0.5) * 70, 26 + Math.random() * 8, 25 - i * 6.5);
+  scene.add(cloud);
+}
+
+// Rain particles
+const rainCount = 1500;
+const rainPositions = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+  rainPositions[i * 3] = (Math.random() - 0.5) * 45;
+  rainPositions[i * 3 + 1] = Math.random() * 45;
+  rainPositions[i * 3 + 2] = (Math.random() - 0.5) * 80;
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+const rainMat = new THREE.PointsMaterial({ color: 0xaad6ee, size: 0.22, transparent: true, opacity: 0.65, depthWrite: false });
+const rain = new THREE.Points(rainGeo, rainMat);
+scene.add(rain);
+
+// Lightning bolt generator
+const boltMat = new THREE.MeshBasicMaterial({ color: 0xeef8ff });
+let activeBolt = null;
+let boltTimer = 0;
+let lightningCooldown = 3.5;
+const flashEl = document.getElementById('lightning-flash');
+
+function triggerLightning() {
+  if (activeBolt) {
+    scene.remove(activeBolt);
+    activeBolt.geometry?.dispose();
+  }
+  const bx = (Math.random() - 0.5) * 26;
+  const bz = raftZ - 14 - Math.random() * 28;
+  const pts = [new THREE.Vector3(bx + 2, 28, bz)];
+  let y = 28;
+  while (y > 0.5) {
+    y -= 4.5 + Math.random() * 4.5;
+    pts.push(new THREE.Vector3(bx + (Math.random() - 0.5) * 3.5, Math.max(0, y), bz + (Math.random() - 0.5) * 2.5));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  activeBolt = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.14, 5, false), boltMat);
+  scene.add(activeBolt);
+  boltTimer = 0.18;
+  lightningLight.position.set(bx, 22, bz);
+  lightningLight.intensity = 6.5;
+  flashEl.style.opacity = '0.32';
+  setTimeout(() => { flashEl.style.opacity = '0'; }, 85);
+  playSFX('thunder');
+}
+
+// Distant dark peaks
+for (let i = 0; i < 16; i++) {
+  const hill = new THREE.Mesh(new THREE.ConeGeometry(9 + Math.random() * 8, 10 + Math.random() * 9, 7), mat(i % 2 ? 0x1a2c2b : 0x203532));
+  hill.position.set((i - 8) * 14, -1.1, -118 - Math.random() * 18);
+  scene.add(hill);
+}
+
+// Raft group
+const raft = new THREE.Group();
+scene.add(raft);
+const wood = mat(0x7c4c24), woodLight = mat(0xa3713b), rope = mat(0x3a2e21);
+for (let i = 0; i < 5; i++) {
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.22, 0.48), i % 2 ? wood : woodLight);
+  plank.position.set(0, 0.12, (i - 2) * 0.49);
+  plank.castShadow = true;
+  plank.receiveShadow = true;
+  raft.add(plank);
+}
+for (const x of [-1.42, 1.42]) {
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 2.45), wood);
+  beam.position.set(x, 0.16, 0);
+  beam.castShadow = true;
+  raft.add(beam);
+}
+const rope1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.07, 0.07), rope);
+rope1.position.set(0, 0.29, -1.05);
+raft.add(rope1);
+const rope2 = rope1.clone();
+rope2.position.z = 1.05;
+raft.add(rope2);
+const nose = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 0.16), woodLight);
+nose.position.set(0, 0.25, -1.25);
+raft.add(nose);
+
+// Bow lantern on raft to illuminate the dark storm
+const bowLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.26, 8), lanternGlowMat);
+bowLantern.position.set(-1.1, 0.42, -1.05);
+raft.add(bowLantern);
+const raftLight = new THREE.PointLight(0xffcb74, 2.8, 22, 1.4);
+raftLight.position.set(-1.1, 0.9, -1.1);
+raft.add(raftLight);
+
+// DIY Magnet / Sticker visual stuck to raft deck
+const magnetStickerGroup = new THREE.Group();
+const stickerBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.68), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+stickerBase.position.set(1.02, 0.25, -0.78);
+magnetStickerGroup.add(stickerBase);
+const magnetU = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 6, 14, Math.PI), new THREE.MeshBasicMaterial({ color: 0xef476f }));
+magnetU.rotation.x = Math.PI / 2;
+magnetU.position.set(1.02, 0.29, -0.76);
+magnetStickerGroup.add(magnetU);
+magnetStickerGroup.visible = false;
+raft.add(magnetStickerGroup);
+
+// Storm Umbrella visual mounted on raft
+const umbrellaGroup = new THREE.Group();
+const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 6), mat(0x333333));
+umbPole.position.set(-0.75, 1.15, 0.45);
+umbrellaGroup.add(umbPole);
+const umbCanopy = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.45, 10), new THREE.MeshStandardMaterial({ color: 0x48dbfb, roughness: 0.5 }));
+umbCanopy.position.set(-0.75, 2.15, 0.45);
+umbrellaGroup.add(umbCanopy);
+umbrellaGroup.visible = false;
+raft.add(umbrellaGroup);
+
+// Player character sitting on raft
+const player = new THREE.Group();
+raft.add(player);
+const skinMat = mat(0xe8b88b), shirtMat = mat(0xe34f3f), pantsMat = mat(0x294b70), hairMat = mat(0x34251e), lifeVestMat = mat(0xffb52e);
+const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), shirtMat);
+torso.position.set(0, 0.88, 0.12);
+torso.castShadow = true;
+player.add(torso);
+const vest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.5, 0.39), lifeVestMat);
+vest.position.set(0, 0.91, 0.10);
+vest.castShadow = true;
+player.add(vest);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), skinMat);
+head.position.set(0, 1.42, 0.08);
+head.castShadow = true;
+player.add(head);
+const hair = new THREE.Mesh(new THREE.SphereGeometry(0.275, 10, 8), hairMat);
+hair.scale.set(1, 0.55, 1);
+hair.position.set(0, 1.57, 0.08);
+player.add(hair);
+for (const side of [-1, 1]) {
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.52, 8), skinMat);
+  arm.position.set(side * 0.39, 0.91, 0.08);
+  arm.rotation.z = side * 0.25;
+  arm.castShadow = true;
+  player.add(arm);
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.48, 0.2), pantsMat);
+  leg.position.set(side * 0.18, 0.38, 0.22);
+  leg.castShadow = true;
+  player.add(leg);
+}
+
+// Paddle
+const paddle = new THREE.Group();
+raft.add(paddle);
+const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.2, 8), woodLight);
+shaft.rotation.z = Math.PI / 2;
+shaft.position.set(1.25, 0.45, 0.2);
+paddle.add(shaft);
+const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.48, 0.24), woodLight);
+blade.position.set(2.25, 0.45, 0.2);
+paddle.add(blade);
+
+// Dynamic level entities
+const levelGroup = new THREE.Group();
+scene.add(levelGroup);
+let obstacles = [];
+let fish = [];
+let coins = [];
+
+const fishColors = [0xffa64d, 0x68c7b5, 0xf07878, 0xf2d15c];
+const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.12, 14);
+coinGeo.rotateX(Math.PI / 2);
+const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0x664400, roughness: 0.25, metalness: 0.7 });
+
+function addRock(x, z, size = 1) {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), mat(0x525b5e));
+  rock.position.set(x, 0.45, z);
+  rock.scale.set(1.15, 0.85, 1);
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  levelGroup.add(rock);
+  obstacles.push({ mesh: rock, type: 'rock', radius: size * 0.95, hit: false });
+}
+
+function addLog(x, z) {
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 3.1, 9), mat(0x633e22));
+  log.rotation.z = Math.PI / 2;
+  log.position.set(x, 0.1, z);
+  log.castShadow = true;
+  levelGroup.add(log);
+  obstacles.push({ mesh: log, type: 'log', radius: 1.25, hit: false });
+}
+
+function addCoin(x, z) {
+  const c = new THREE.Mesh(coinGeo, coinMat);
+  c.position.set(x, 0.65, z);
+  levelGroup.add(c);
+  coins.push({ mesh: c, collected: false });
+}
+
+function makeFish(z, lane, phase) {
+  const group = new THREE.Group();
+  const fishMat = mat(fishColors[fish.length % fishColors.length]);
+  const bellyMat = mat(0xffe6bd);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 9), fishMat);
+  body.scale.set(1.45, 0.72, 0.72);
+  body.castShadow = true;
+  group.add(body);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.48, 5), fishMat);
+  tail.rotation.z = Math.PI / 2;
+  tail.position.x = -0.78;
+  group.add(tail);
+  const fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 5), fishMat);
+  fin.position.set(-0.05, 0.38, 0);
+  fin.rotation.z = Math.PI;
+  group.add(fin);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), bellyMat);
+  belly.scale.set(1.25, 0.38, 0.72);
+  belly.position.set(0.02, -0.22, 0);
+  group.add(belly);
+  group.position.set(lane, 0.1, z);
+  levelGroup.add(group);
+  fish.push({ mesh: group, zBase: z, lane, phase, hit: false });
+}
+
+// Guaranteed-winnable procedural level generator (Levels 1 to 10)
+let goalZ = -92;
+const finishGroup = new THREE.Group();
+const finishLine = new THREE.Mesh(new THREE.BoxGeometry(24, 0.08, 0.35), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+finishGroup.add(finishLine);
+for (const x of [-10.5, 10.5]) {
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 4.2, 8), mat(0x4a3b2c));
+  post.position.set(x, 2.1, 0);
+  finishGroup.add(post);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshBasicMaterial({ color: 0x4ecdc4 }));
+  beacon.position.set(x, 4.3, 0);
+  finishGroup.add(beacon);
+}
+scene.add(finishGroup);
+
+function generateLevel(lvl) {
+  while (levelGroup.children.length > 0) {
+    levelGroup.remove(levelGroup.children[0]);
+  }
+  obstacles = [];
+  fish = [];
+  coins = [];
+
+  goalZ = -88 - (lvl - 1) * 4;
+  finishGroup.position.set(0, 0.05, goalZ);
+
+  // Carve a guaranteed navigable winding safe path from z = -4 down to goalZ
+  let safeX = 0;
+  const stepZ = 4.6;
+  const safeCorridorRadius = 3.1; // Wide enough for the 3.1-unit raft to pass cleanly
+
+  for (let z = -6; z > goalZ + 5; z -= stepZ) {
+    safeX += (Math.random() - 0.5) * 4.8;
+    safeX = THREE.MathUtils.clamp(safeX, -6.2, 6.2);
+
+    // Place a coin near or slightly off the safe path
+    if (Math.random() < 0.72) {
+      const coinX = THREE.MathUtils.clamp(safeX + (Math.random() - 0.5) * 3.2, -8.2, 8.2);
+      addCoin(coinX, z);
+    }
+
+    // Spawn 1-2 hazards per slice strictly outside the guaranteed safe corridor
+    const hazardCount = lvl >= 6 ? 2 : (Math.random() < 0.45 + lvl * 0.05 ? 2 : 1);
+    for (let h = 0; h < hazardCount; h++) {
+      const hx = (Math.random() - 0.5) * 16.5;
+      if (Math.abs(hx - safeX) > safeCorridorRadius) {
+        if (Math.random() < 0.28) {
+          addLog(hx, z + (Math.random() - 0.5) * 1.4);
+        } else {
+          addRock(hx, z + (Math.random() - 0.5) * 1.4, 0.72 + Math.random() * 0.42);
+        }
+      }
+    }
+  }
+
+  // Spawn leaping fish scaled moderately by level
+  const fishCount = 8 + lvl * 2;
+  for (let i = 0; i < fishCount; i++) {
+    const fz = -9 - i * ((Math.abs(goalZ) - 14) / fishCount);
+    makeFish(fz, (Math.random() - 0.5) * 7.5, Math.random() * Math.PI * 2);
+  }
+}
+
+// Floating river foam streaks
+const streaks = [];
+for (let i = 0; i < 70; i++) {
+  const s = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.025, 0.5 + Math.random() * 1.4),
+    new THREE.MeshBasicMaterial({ color: 0x62a8be, transparent: true, opacity: 0.35 })
+  );
+  s.position.set((Math.random() - 0.5) * 23, -0.08, Math.random() * -130 + 20);
+  scene.add(s);
+  streaks.push(s);
+}
+
+// Game & survival state
+const TOTAL_LEVELS = 10;
+const MAX_SURVIVAL_SEC = 25;
+const keys = {};
+let running = false, ended = false, elapsed = 0, lives = 3, progress = 0, speed = 0, invuln = 0;
+let fishWarningCooldown = 0, fishWarningTimer = 0, edgeToastCooldown = 0;
+let raftX = 0, raftZ = 8;
+
+let currentLevel = 1;
+let totalCoins = 0;
+let foodTimer = MAX_SURVIVAL_SEC;
+let waterTimer = MAX_SURVIVAL_SEC;
+let hasMagnet = false;
+let hasUmbrella = false;
+
+const timeEl = document.getElementById('time');
+const livesEl = document.getElementById('lives');
+const distEl = document.getElementById('distance');
+const coinsEl = document.getElementById('coins');
+const bar = document.getElementById('bar');
+const foodSecEl = document.getElementById('food-sec');
+const waterSecEl = document.getElementById('water-sec');
+const foodBarEl = document.getElementById('food-bar');
+const waterBarEl = document.getElementById('water-bar');
+const message = document.getElementById('message');
+const card = document.getElementById('card');
+const toast = document.getElementById('toast');
+let toastTimer = 0;
+
+function showToast(t) {
+  toast.textContent = t;
+  toast.style.opacity = 1;
+  toastTimer = 1.25;
+}
+
+function updateSurvivalUI() {
+  foodSecEl.textContent = Math.ceil(foodTimer);
+  waterSecEl.textContent = Math.ceil(waterTimer);
+  const fPct = (foodTimer / MAX_SURVIVAL_SEC) * 100;
+  const wPct = (waterTimer / MAX_SURVIVAL_SEC) * 100;
+  foodBarEl.style.width = fPct + '%';
+  waterBarEl.style.width = wPct + '%';
+  foodBarEl.style.background = foodTimer <= 7 ? '#ff4d4d' : '#ff9f43';
+  waterBarEl.style.background = waterTimer <= 7 ? '#ff4d4d' : '#48dbfb';
+}
+
+function setupLevel(lvl, isFullReset = false) {
+  initAudio();
+  if (isFullReset) {
+    currentLevel = 1;
+    totalCoins = 0;
+    lives = 3;
+    hasMagnet = false;
+    hasUmbrella = false;
+    foodTimer = MAX_SURVIVAL_SEC;
+    waterTimer = MAX_SURVIVAL_SEC;
+  }
+  document.getElementById('level-num').textContent = currentLevel;
+  document.getElementById('level-num-en').textContent = currentLevel;
+  coinsEl.textContent = totalCoins;
+  livesEl.textContent = lives;
+  magnetStickerGroup.visible = hasMagnet;
+  umbrellaGroup.visible = hasUmbrella;
+
+  elapsed = 0;
+  progress = 0;
+  speed = 0;
+  invuln = 0;
+  fishWarningCooldown = 0;
+  fishWarningTimer = 0;
+  edgeToastCooldown = 0;
+  document.getElementById('fish-warning').classList.remove('show');
+
+  raftX = 0;
+  raftZ = 8;
+  raft.position.set(0, 0, raftZ);
+  generateLevel(currentLevel);
+  updateSurvivalUI();
+
+  running = true;
+  ended = false;
+  message.style.display = 'none';
+  showToast(`第 ${currentLevel} 关！ / LEVEL ${currentLevel}!`);
+}
+
+function finishGame(win, loseReason = '') {
+  running = false;
+  ended = true;
+  document.getElementById('fish-warning').classList.remove('show');
+
+  if (!win) {
+    playSFX('hit');
+    card.innerHTML = `
+      <h1>挑战失败！ / Game Over!</h1>
+      <div class="chinese">${loseReason || '木筏翻了！ / Raft overturned!'}</div>
+      <p>止步第 <b>${currentLevel}/10</b> 关 &nbsp;•&nbsp; 🪙 <b>${totalCoins}</b></p>
+      <button id="again">重新开始 / TRY AGAIN</button>
+    `;
+    message.style.display = 'flex';
+    document.getElementById('again').addEventListener('click', () => setupLevel(1, true));
+    return;
+  }
+
+  playSFX('win');
+  if (currentLevel >= TOTAL_LEVELS) {
+    card.innerHTML = `
+      <h1>🏆 全部通关！ / VICTORY!</h1>
+      <div class="chinese">成功穿越 10 关！ / All 10 Levels Cleared!</div>
+      <p>最终金币 Final Coins: <b>🪙 ${totalCoins}</b></p>
+      <button id="again">再玩一次 / PLAY AGAIN</button>
+    `;
+    message.style.display = 'flex';
+    document.getElementById('again').addEventListener('click', () => setupLevel(1, true));
+    return;
+  }
+
+  openShopScreen();
+}
+
+function openShopScreen() {
+  const renderShop = () => {
+    updateSurvivalUI();
+    card.innerHTML = `
+      <h1>🛒 河岸商店 / SHOP</h1>
+      <div class="chinese">第 ${currentLevel}/10 关通过！ &nbsp; 🪙 ${totalCoins}</div>
+      <p style="font-size:13px">🍖 ${Math.ceil(foodTimer)}s/25s &nbsp;•&nbsp; 💧 ${Math.ceil(waterTimer)}s/25s</p>
+      <div class="shop-grid">
+        <div class="shop-item">
+          <div>
+            <h3>🧲 DIY磁铁贴纸 / Magnet Sticker <span>🪙 6</span></h3>
+            <p>贴在木筏上，自动吸金币<br>Stuck to raft, pulls coins</p>
+          </div>
+          <button class="shop-btn" id="buy-magnet" ${hasMagnet || totalCoins < 6 ? 'disabled' : ''}>
+            ${hasMagnet ? '已装备 / Equipped ✓' : '购买 / Buy (🪙 6)'}
+          </button>
+        </div>
+        <div class="shop-item">
+          <div>
+            <h3>🍖 探险食物 / Food <span>🪙 3</span></h3>
+            <p>补满饱食度（25秒饿死）<br>Refills food (25s starvation)</p>
+          </div>
+          <button class="shop-btn" id="buy-food" ${totalCoins < 3 || foodTimer >= MAX_SURVIVAL_SEC ? 'disabled' : ''}>
+            ${foodTimer >= MAX_SURVIVAL_SEC ? '已满 / Full' : '购买 / Buy (🪙 3)'}
+          </button>
+        </div>
+        <div class="shop-item">
+          <div>
+            <h3>☂️ 暴风防雨伞 / Umbrella <span>🪙 8</span></h3>
+            <p>挡雨借风，木筏更快<br>Blocks rain, go faster</p>
+          </div>
+          <button class="shop-btn" id="buy-umbrella" ${hasUmbrella || totalCoins < 8 ? 'disabled' : ''}>
+            ${hasUmbrella ? '已装备 / Equipped ✓' : '购买 / Buy (🪙 8)'}
+          </button>
+        </div>
+        <div class="shop-item">
+          <div>
+            <h3>💧 饮用淡水 / Water <span>🪙 3</span></h3>
+            <p>补满水分（25秒渴死）<br>Refills water (25s thirst)</p>
+          </div>
+          <button class="shop-btn" id="buy-water" ${totalCoins < 3 || waterTimer >= MAX_SURVIVAL_SEC ? 'disabled' : ''}>
+            ${waterTimer >= MAX_SURVIVAL_SEC ? '已满 / Full' : '购买 / Buy (🪙 3)'}
+          </button>
+        </div>
+      </div>
+      <button id="next-lvl">第 ${currentLevel + 1} 关 / LEVEL ${currentLevel + 1} ➡️</button>
+    `;
+
+    document.getElementById('buy-magnet')?.addEventListener('click', () => {
+      if (totalCoins >= 6 && !hasMagnet) {
+        totalCoins -= 6;
+        hasMagnet = true;
+        coinsEl.textContent = totalCoins;
+        playSFX('coin');
+        renderShop();
+      }
+    });
+
+    document.getElementById('buy-food')?.addEventListener('click', () => {
+      if (totalCoins >= 3 && foodTimer < MAX_SURVIVAL_SEC) {
+        totalCoins -= 3;
+        foodTimer = MAX_SURVIVAL_SEC;
+        coinsEl.textContent = totalCoins;
+        playSFX('coin');
+        renderShop();
+      }
+    });
+
+    document.getElementById('buy-umbrella')?.addEventListener('click', () => {
+      if (totalCoins >= 8 && !hasUmbrella) {
+        totalCoins -= 8;
+        hasUmbrella = true;
+        coinsEl.textContent = totalCoins;
+        playSFX('coin');
+        renderShop();
+      }
+    });
+
+    document.getElementById('buy-water')?.addEventListener('click', () => {
+      if (totalCoins >= 3 && waterTimer < MAX_SURVIVAL_SEC) {
+        totalCoins -= 3;
+        waterTimer = MAX_SURVIVAL_SEC;
+        coinsEl.textContent = totalCoins;
+        playSFX('coin');
+        renderShop();
+      }
+    });
+
+    document.getElementById('next-lvl')?.addEventListener('click', () => {
+      currentLevel++;
+      setupLevel(currentLevel, false);
+    });
+  };
+  renderShop();
+  message.style.display = 'flex';
+}
+
+document.getElementById('start').addEventListener('click', () => setupLevel(1, true));
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  keys[k] = true;
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
+
+
+// Fallback for mobile browsers that report an unusual viewport or pointer type.
+if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
+  document.getElementById('touch-controls').style.display = 'grid';
+}
+\n// Touch controls: press and hold to steer, accelerate, or brake.
+const touchButtons = [
+  ['touch-up', 'w'], ['touch-left', 'a'],
+  ['touch-down', 's'], ['touch-right', 'd']
+];
+for (const [id, key] of touchButtons) {
+  const button = document.getElementById(id);
+  const release = (event) => {
+    keys[key] = false;
+    button.classList.remove('pressed');
+    if (event && button.hasPointerCapture?.(event.pointerId)) {
+      button.releasePointerCapture(event.pointerId);
+    }
+  };
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    keys[key] = true;
+    button.classList.add('pressed');
+    button.setPointerCapture?.(event.pointerId);
+  });
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('lostpointercapture', () => {
+    keys[key] = false;
+    button.classList.remove('pressed');
+  });
+  button.addEventListener('contextmenu', event => event.preventDefault());
+}
+document.getElementById('hint').textContent =
+  matchMedia('(pointer:coarse)').matches || innerWidth <= 650
+    ? '按住方向按钮控制木筏 / Hold the buttons to steer'
+    : 'WASD / 方向键 Move • 🪙 Coins • 🍖💧 Survival';
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.04);
+  const t = clock.elapsedTime;
+
+  // Rain & lightning storm loop
+  const rp = rainGeo.attributes.position.array;
+  for (let i = 0; i < rainCount; i++) {
+    rp[i * 3 + 1] -= 38 * dt;
+    rp[i * 3] -= 6 * dt;
+    if (rp[i * 3 + 1] < 0) {
+      rp[i * 3 + 1] = 35 + Math.random() * 15;
+      rp[i * 3] = (Math.random() - 0.5) * 45;
+    }
+  }
+  rainGeo.attributes.position.needsUpdate = true;
+  rain.position.z = raftZ - 15;
+
+  lightningCooldown -= dt;
+  if (lightningCooldown <= 0) {
+    lightningCooldown = 4.5 + Math.random() * 6.5;
+    triggerLightning();
+  }
+  if (boltTimer > 0) {
+    boltTimer -= dt;
+    if (boltTimer <= 0 && activeBolt) {
+      scene.remove(activeBolt);
+      activeBolt.geometry?.dispose();
+      activeBolt = null;
+      lightningLight.intensity = 0;
+    }
+  }
+
+  // Water shimmer & current streaks
+  river.position.z = -45 + Math.sin(t * 0.35) * 0.12;
+  streaks.forEach((s, i) => {
+    s.position.z += dt * (5.5 + ((i % 4) * 0.7));
+    if (s.position.z > 18) s.position.z = -130;
+  });
+
+  if (running) {
+    elapsed += dt;
+    foodTimer = Math.max(0, foodTimer - dt);
+    waterTimer = Math.max(0, waterTimer - dt);
+    updateSurvivalUI();
+
+    if (foodTimer <= 0) {
+      finishGame(false, '饿死了！ / Starved!');
+      return;
+    }
+    if (waterTimer <= 0) {
+      finishGame(false, '渴死了！ / Dehydrated!');
+      return;
+    }
+
+    const forward = keys['w'] || keys['arrowup'];
+    const brake = keys['s'] || keys['arrowdown'];
+    const left = keys['a'] || keys['arrowleft'];
+    const right = keys['d'] || keys['arrowright'];
+
+    const speedBonus = hasUmbrella ? 1.32 : 1.0;
+    const baseFwd = (12.2 + currentLevel * 0.25) * speedBonus;
+    const baseCruise = (7.4 + currentLevel * 0.18) * speedBonus;
+    const targetSpeed = forward ? baseFwd : (brake ? 3.0 : baseCruise);
+    speed = THREE.MathUtils.lerp(speed, targetSpeed, dt * 2.6);
+    raftZ -= speed * dt;
+
+    const steer = (right ? 1 : 0) - (left ? 1 : 0);
+    raftX += steer * dt * (7.5 * (hasUmbrella ? 1.15 : 1.0));
+    raftX += Math.sin(t * (1.1 + currentLevel * 0.06)) * dt * (0.45 + currentLevel * 0.05);
+
+    const safeRiverEdge = 9.0;
+    const beforeEdge = raftX;
+    raftX = THREE.MathUtils.clamp(raftX, -safeRiverEdge, safeRiverEdge);
+    if (raftX !== beforeEdge && edgeToastCooldown <= 0) {
+      showToast('靠边了！ / RIVER EDGE!');
+      edgeToastCooldown = 1.1;
+    }
+    if (edgeToastCooldown > 0) edgeToastCooldown -= dt;
+
+    raft.position.set(raftX, Math.sin(t * 5) * 0.055, raftZ);
+    raft.rotation.z = THREE.MathUtils.lerp(raft.rotation.z, -steer * 0.13, dt * 5);
+    raft.rotation.x = Math.sin(t * 2.4) * 0.025;
+    paddle.rotation.z = Math.sin(t * 8) * 0.17;
+    if (forward && Math.floor(t * 4) !== Math.floor((t - dt) * 4)) playSFX('paddle');
+
+    if (invuln > 0) {
+      invuln -= dt;
+      raft.visible = Math.floor(t * 13) % 2 === 0;
+    } else {
+      raft.visible = true;
+    }
+
+    // Coin spin & magnet attraction
+    coins.forEach(c => {
+      if (c.collected) return;
+      c.mesh.rotation.y += dt * 3.5;
+      const dx = raftX - c.mesh.position.x;
+      const dz = raftZ - c.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (hasMagnet && dist < 8.5 && dist > 0.1) {
+        c.mesh.position.x += (dx / dist) * dt * 11.5;
+        c.mesh.position.z += (dz / dist) * dt * 11.5;
+      }
+      if (dist < 1.75) {
+        c.collected = true;
+        c.mesh.visible = false;
+        totalCoins++;
+        coinsEl.textContent = totalCoins;
+        playSFX('coin');
+      }
+    });
+
+    // Obstacle collisions
+    obstacles.forEach(o => {
+      const p = o.mesh.position;
+      if (!o.hit && Math.abs(p.z - raftZ) < 1.2 && Math.abs(p.x - raftX) < (o.type === 'log' ? 2.0 : 1.15 + o.radius * 0.45)) {
+        o.hit = true;
+        o.mesh.visible = false;
+        lives--;
+        livesEl.textContent = lives;
+        invuln = 1.25;
+        speed = Math.max(2, speed * 0.55);
+        playSFX('hit');
+        showToast(lives > 0 ? '撞到了！ / CRASH!' : '翻船了！ / CAPSIZED!');
+        if (lives <= 0) finishGame(false, '撞毁了！ / Raft wrecked!');
+      }
+    });
+
+    // Jumping fish
+    if (fishWarningCooldown > 0) fishWarningCooldown -= dt;
+    if (fishWarningTimer > 0) {
+      fishWarningTimer -= dt;
+      if (fishWarningTimer <= 0) document.getElementById('fish-warning').classList.remove('show');
+    }
+    fish.forEach(f => {
+      const phase = t * 2.5 + f.phase;
+      const jump = Math.max(0, Math.sin(phase));
+      const fishX = f.lane + Math.sin(phase * 0.72) * 3.1;
+      const fishY = 0.05 + jump * 2.05;
+      f.mesh.position.set(fishX, fishY, f.zBase);
+      f.mesh.rotation.z = -Math.cos(phase) * 0.32;
+      f.mesh.rotation.y = Math.cos(phase * 0.72) * 0.12;
+
+      const distanceAhead = raftZ - f.zBase;
+      const approaching = !f.hit && distanceAhead > 1.15 && distanceAhead < 6.0 &&
+                          Math.abs(fishX - raftX) < 2.8 && jump > 0.12;
+      if (approaching && fishWarningCooldown <= 0 && fishWarningTimer <= 0) {
+        document.getElementById('fish-warning').classList.add('show');
+        playSFX('warn');
+        fishWarningTimer = 1.05;
+        fishWarningCooldown = 1.7;
+      }
+
+      if (!f.hit && invuln <= 0 && jump > 0.48 &&
+          Math.abs(f.zBase - raftZ) < 1.15 && Math.abs(fishX - raftX) < 1.45) {
+        f.hit = true;
+        f.mesh.visible = false;
+        lives--;
+        livesEl.textContent = lives;
+        invuln = 1.25;
+        speed = Math.max(2, speed * 0.7);
+        playSFX('hit');
+        showToast(lives > 0 ? '鱼撞到了！ / FISH HIT!' : '翻船了！ / CAPSIZED!');
+        if (lives <= 0) finishGame(false, '被鱼撞翻！ / Overturned by fish!');
+      }
+    });
+
+    progress = THREE.MathUtils.clamp((8 - raftZ) / (8 - goalZ), 0, 1);
+    distEl.textContent = Math.floor(progress * 100) + '%';
+    bar.style.width = (progress * 100) + '%';
+    timeEl.textContent = elapsed.toFixed(1);
+    if (raftZ <= goalZ) finishGame(true);
+  }
+
+  if (toastTimer > 0) {
+    toastTimer -= dt;
+    if (toastTimer <= 0) toast.style.opacity = 0;
+  }
+
+  camera.position.x = THREE.MathUtils.lerp(camera.position.x, raftX * 0.42, dt * 2.2);
+  camera.position.y = 8.3 + Math.sin(t * 0.8) * 0.12;
+  camera.position.z = raftZ + 14;
+  camera.lookAt(raftX * 0.55, 0.1, raftZ - 12);
+  renderer.render(scene, camera);
+}
+animate();
+function resizeGame() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', resizeGame);
+addEventListener('orientationchange', () => setTimeout(resizeGame, 120));
+document.addEventListener('contextmenu', event => event.preventDefault());
+</script>
+</body>
+</html>
